@@ -85,6 +85,15 @@ COLOR_STD_MAX = 95.0     # color std maximum
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def find_artifact(name):
+    """Locate a model/embedding file: working directory, next to this script, then data/."""
+    here = Path(__file__).resolve().parent
+    for candidate in (Path(name), here / name, here.parent / "data" / name):
+        if candidate.exists():
+            return candidate
+    return Path(name)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  MODEL ARCHITECTURE
 # ─────────────────────────────────────────────────────────────────────────────
@@ -383,15 +392,17 @@ def _build_embeddings(model, ds):
 
 def load_model():
     """Load trained model. Trains first if model file doesn't exist."""
-    if not Path(MODEL_FILE).exists():
+    model_path = find_artifact(MODEL_FILE)
+    if not model_path.exists():
         print("\n  Model not found. Training now (one-time setup)...")
         model = train_model()
     else:
         model = AHPModel(EMBED_DIM).to(DEVICE)
-        model.load_state_dict(torch.load(MODEL_FILE, map_location=DEVICE))
+        model.load_state_dict(torch.load(model_path, map_location=DEVICE))
         model.eval()
 
-    db_emb = np.load(EMBED_FILE) if Path(EMBED_FILE).exists() else None
+    embed_path = find_artifact(EMBED_FILE)
+    db_emb = np.load(embed_path) if embed_path.exists() else None
 
     print("=" * 60)
     print("  AHP DETECTION SYSTEM — READY")

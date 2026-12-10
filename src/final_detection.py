@@ -79,6 +79,15 @@ EMBED_DIM     = 256
 DEVICE        = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+def find_artifact(name):
+    """Locate a model/embedding file: working directory, next to this script, then data/."""
+    here = Path(__file__).resolve().parent
+    for candidate in (Path(name), here / name, here.parent / "data" / name):
+        if candidate.exists():
+            return candidate
+    return Path(name)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 #  MODEL  (must match module2_train.py exactly)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -119,16 +128,18 @@ TRANSFORM = T.Compose([
 # ─────────────────────────────────────────────────────────────────────────────
 
 def load_model():
-    if not Path(MODEL_FILE).exists():
+    model_path = find_artifact(MODEL_FILE)
+    if not model_path.exists():
         print("\n  ERROR: ahp_model.pth not found.")
         print("  Run module2_train.py first.\n")
         exit(1)
 
     model = AHPClassifier(EMBED_DIM).to(DEVICE)
-    model.load_state_dict(torch.load(MODEL_FILE, map_location=DEVICE))
+    model.load_state_dict(torch.load(model_path, map_location=DEVICE))
     model.eval()
 
-    db_emb = np.load(EMBED_FILE) if Path(EMBED_FILE).exists() else None
+    embed_path = find_artifact(EMBED_FILE)
+    db_emb = np.load(embed_path) if embed_path.exists() else None
 
     print("=" * 55)
     print("  AHP DETECTION SYSTEM — READY")

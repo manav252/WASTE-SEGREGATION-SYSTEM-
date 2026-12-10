@@ -69,6 +69,15 @@ OUTPUT_EVERY   = 1.0    # print result to terminal every N seconds
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+
+def find_artifact(name):
+    """Locate a model/embedding file: working directory, next to this script, then data/."""
+    here = Path(__file__).resolve().parent
+    for candidate in (Path(name), here / name, here.parent / "data" / name):
+        if candidate.exists():
+            return candidate
+    return Path(name)
+
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -127,7 +136,8 @@ def load_model():
     Call this once at the start of your program.
     Returns: (model, db_embeddings)
     """
-    if not Path(MODEL_FILE).exists():
+    model_path = find_artifact(MODEL_FILE)
+    if not model_path.exists():
         print("=" * 55)
         print("  ERROR: Model file not found!")
         print(f"  Expected: '{MODEL_FILE}'")
@@ -136,12 +146,13 @@ def load_model():
         exit(1)
 
     model = AHPClassifier(EMBED_DIM).to(DEVICE)
-    model.load_state_dict(torch.load(MODEL_FILE, map_location=DEVICE))
+    model.load_state_dict(torch.load(model_path, map_location=DEVICE))
     model.eval()  # set to inference mode (disables dropout)
 
     db_embeddings = None
-    if Path(EMBED_FILE).exists():
-        db_embeddings = np.load(EMBED_FILE)
+    embed_path = find_artifact(EMBED_FILE)
+    if embed_path.exists():
+        db_embeddings = np.load(embed_path)
 
     print("=" * 55)
     print("  AHP DETECTION SYSTEM — READY")
