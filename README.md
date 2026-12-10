@@ -59,6 +59,12 @@ The project includes model artifacts and detection scripts for sanitary waste cl
 
 ## Screenshots
 
+| Open pad detection | Wrapped pad detection | Metal separation |
+| --- | --- | --- |
+| ![Open sanitary pad detection](screenshots/open%20sanitary%20pad%20detection.png) | ![Wrapped sanitary pad detection](screenshots/wrapped%20sanitary%20pad%20detection.png) | ![Electromagnet and robotic arm picking metal](screenshots/magnet%20detection%20with%20arm.png) |
+
+System flowchart:
+
 ![Flowchart](screenshots/flowchart.png)
 
 ## How to Run Locally
@@ -102,12 +108,10 @@ if get_result(frame, model, db_emb) == 1:
 
 ```text
 .
-├── data/
-├── docs/
-├── notebooks/
-├── reports/
-├── screenshots/
-├── src/
+├── data/          # ahp_embeddings.npy (training embeddings)
+├── docs/          # methodology, architecture, findings, technical paper (PDF)
+├── screenshots/   # detection results and system flowchart
+├── src/           # dataset prep, training and live detection scripts
 ├── tests/
 ├── README.md
 └── requirements.txt
