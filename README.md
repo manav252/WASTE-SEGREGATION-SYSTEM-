@@ -64,11 +64,39 @@ The project includes model artifacts and detection scripts for sanitary waste cl
 ## How to Run Locally
 
 ```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q
 ```
 
-Individual detection/training scripts are available in `src/`.
+On a machine without a GPU, `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`
+first gives a much smaller install.
+
+### Pipeline scripts
+
+| Script | What it does |
+| --- | --- |
+| `src/module1_prepare_dataset.py` | Unzips the labeled dataset, crops each annotated pad and splits crops into `ahp_dataset/train`, `val` and `test`. |
+| `src/module2_train.py` | Trains the MobileNetV2 classifier and writes `ahp_model.pth` and `ahp_embeddings.npy`. |
+| `src/final_detection.py` | Live camera detection using the trained model, the calibrated visual filters and embedding similarity. |
+| `src/ahp_system.py` | All-in-one version: trains on first run if no model exists, then starts live detection. |
+| `src/ahp_system1.py` | Same as `ahp_system.py`, but also draws the object's centre and X/Y coordinates (useful for aiming the robotic arm). |
+| `src/detection_system.py` | Detection module that prints `RESULT`, `X` and `Y` each second; `get_detection()` returns the result with the object's coordinates. |
+
+The scripts look for `ahp_model.pth` and `ahp_embeddings.npy` in the working directory, next to the
+script, and then in `data/`. The trained embeddings are committed as `data/ahp_embeddings.npy`; the
+model weights are not, so run `module2_train.py` (or `ahp_system.py`) once to create them.
+
+To use detection from the flap controller:
+
+```python
+from final_detection import load_model, get_result
+
+model, db_emb = load_model()
+if get_result(frame, model, db_emb) == 1:
+    ...  # open the sanitary-waste flap
+```
 
 ## Folder Structure
 
