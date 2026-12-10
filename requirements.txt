@@ -1,4 +1,7 @@
 numpy
 opencv-python
 scikit-learn
+torch
+torchvision
+Pillow
 pytest
