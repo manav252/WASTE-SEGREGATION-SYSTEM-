@@ -1,6 +1,8 @@
 """
 ================================================================================
 AHP WASTE SEGREGATION — COMPLETE SYSTEM (TRAIN + DETECT IN ONE FILE)
+Variant of ahp_system.py that also draws the object's centre and X/Y axes,
+with pixel coordinates, for aiming the robotic arm.
 ================================================================================
 This file does EVERYTHING automatically:
   Step 1 → Checks if model is trained. If NOT, trains it first automatically.
@@ -9,7 +11,7 @@ This file does EVERYTHING automatically:
 You never need to run separate files. Just run this one file always.
 
 HOW TO RUN:
-    python ahp_system.py
+    python ahp_system1.py
 
 FIRST RUN  : Will train model (15-30 min) then start detection
 EVERY AFTER: Skips training, goes straight to detection
@@ -26,7 +28,7 @@ ACCURACY FIXES IN THIS VERSION:
   • Detection every 2 seconds with countdown on screen
 
 FLAP INTEGRATION:
-    from ahp_system import load_model, get_result
+    from ahp_system1 import load_model, get_result
     model, db_emb = load_model()
     result = get_result(frame, model, db_emb)   # returns 1 or 0
 ================================================================================
