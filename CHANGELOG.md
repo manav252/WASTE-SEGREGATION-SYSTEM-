@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- The similarity filter's reference embeddings are now built from the training pad images only, without random augmentation. Before, they included the no_pad background crops and randomly cropped and flipped images. `data/ahp_embeddings.npy` was built the old way: retrain or rerun the embedding step to regenerate it.
 - `module1_prepare_dataset.py` seeds the random generator before drawing negative crops, so rebuilding the dataset gives the same files every time.
 - YOLO label files that write the class id as `0.0` are now read correctly.
 - `final_detection.py`, `ahp_system.py` and `ahp_system1.py` no longer run the CNN a second time on the first candidate when nothing is detected; the scores from the main loop are reused, including the per-filter checks.
