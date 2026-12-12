@@ -1,0 +1,34 @@
+import numpy as np
+import torch
+from PIL import Image
+
+from src import module2_train as train
+
+
+class FakeModel(torch.nn.Module):
+    """Embedding = mean pixel value per channel, so the output depends only on the input image."""
+
+    def forward(self, x):
+        return torch.zeros(len(x), 2), x.mean(dim=(2, 3))
+
+
+def _make_split(root):
+    for name, value in [("pad", 200), ("no_pad", 20)]:
+        folder = root / name
+        folder.mkdir(parents=True)
+        for i in range(3):
+            Image.new("RGB", (60, 40), (value, value, value)).save(folder / f"{name}_{i}.jpg")
+
+
+def test_embeddings_use_only_pad_images_without_augmentation(tmp_path, monkeypatch):
+    _make_split(tmp_path / "train")
+    monkeypatch.setattr(train, "EMBED_FILE", str(tmp_path / "emb.npy"))
+
+    first = train.build_training_embeddings(FakeModel(), tmp_path / "train")
+    second = train.build_training_embeddings(FakeModel(), tmp_path / "train")
+
+    assert first.shape == (3, 3)
+    np.testing.assert_allclose(first, second)  # no random crops or flips
+    # Every row comes from a light pad image; no dark background crop is included.
+    assert (first > 1.0).all()
+    np.testing.assert_allclose(np.load(tmp_path / "emb.npy"), first)

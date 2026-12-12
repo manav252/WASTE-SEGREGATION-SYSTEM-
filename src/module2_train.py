@@ -211,13 +211,19 @@ def evaluate(model, dataloader):
     return correct / max(total, 1)
 
 
-def build_training_embeddings(model, dataset):
+def build_training_embeddings(model, dataset_dir):
     """
-    Run all training images through the model and save their 256-D embeddings.
+    Run the training pad images through the model and save their 256-D embeddings.
     These are used later (in module3 and module4) to compare live crops
     against known sanitary pad images.
+
+    Only the pad class is used, and with EVAL_TRANSFORM: live crops are compared
+    without augmentation, and including the no_pad background crops would make
+    ordinary backgrounds look "similar to the dataset".
     """
-    print("\n  Building feature embeddings for training images ...")
+    print("\n  Building feature embeddings for training pad images ...")
+    dataset = AHPDataset(dataset_dir, EVAL_TRANSFORM)
+    dataset.samples = sorted(s for s in dataset.samples if s[1] == AHPDataset.LABEL_MAP["pad"])
     model.eval()
     dl  = DataLoader(dataset, batch_size=32, shuffle=False, num_workers=0)
     all_embeddings = []
@@ -230,6 +236,7 @@ def build_training_embeddings(model, dataset):
     embeddings = np.vstack(all_embeddings)
     np.save(EMBED_FILE, embeddings)
     print(f"  Saved {len(embeddings)} embeddings → '{EMBED_FILE}'")
+    return embeddings
 
 
 # ── MAIN TRAINING LOOP ────────────────────────────────────────────────────────
@@ -361,7 +368,7 @@ def train():
     print(f"  Training log saved       : '{LOG_FILE}'")
 
     # ── Build and save embeddings ──────────────────────────────
-    build_training_embeddings(model, train_ds)
+    build_training_embeddings(model, f"{DATASET_DIR}/train")
 
     print("\n" + "=" * 60)
     print("  TRAINING COMPLETE")
