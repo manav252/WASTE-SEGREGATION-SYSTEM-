@@ -359,7 +359,10 @@ def train_model():
     print(f"\n  Best val acc : {best_acc:.4f} ({best_acc*100:.1f}%)")
     print(f"  Test acc     : {te_acc:.4f} ({te_acc*100:.1f}%)")
 
-    _build_embeddings(model, tr_ds)
+    # Reference set for the similarity filter: training pad images only, without augmentation.
+    ref_ds = PadDataset(f"{DATASET_DIR}/train", EVAL_TF)
+    ref_ds.samples = sorted(s for s in ref_ds.samples if s[1] == PadDataset.LABELS["pad"])
+    _build_embeddings(model, ref_ds)
 
     print("\n  ✅  Training complete. Starting detection...\n")
     return model
