@@ -510,6 +510,7 @@ def analyse(frame, model, db_emb):
     candidates = find_candidates(frame)
     best       = None
     best_conf  = 0.0
+    first      = None   # scores of the first candidate, shown when nothing passes
 
     for (bx, by, bw, bh) in candidates:
         pad  = 10
@@ -541,59 +542,44 @@ def analyse(frame, model, db_emb):
 
         detected = cnn_ok and sim_ok and tex_ok and bright_ok and edge_ok and cstd_ok
 
+        scores = {
+            "detected"   : detected,
+            "bx":bx, "by":by, "bw":bw, "bh":bh,
+            "confidence" : round(conf, 3),
+            "similarity" : round(sim,  3),
+            "texture"    : round(tex,  1),
+            "tex_norm"   : round(normalise_tex(tex)*100, 1),
+            "brightness" : round(brt,  1),
+            "edge_den"   : round(edg,  2),
+            "color_std"  : round(cstd, 1),
+            "checks"     : {
+                "cnn": cnn_ok, "sim": sim_ok, "tex": tex_ok,
+                "bright": bright_ok, "edge": edge_ok, "cstd": cstd_ok,
+            },
+            "timestamp"  : round(time.time(), 3),
+        }
+        if first is None:
+            first = scores
+
         # Keep the best (highest confidence) detection
         if detected and conf > best_conf:
             best_conf = conf
-            best = {
-                "detected"   : True,
-                "bx":bx, "by":by, "bw":bw, "bh":bh,
-                "confidence" : round(conf, 3),
-                "similarity" : round(sim,  3),
-                "texture"    : round(tex,  1),
-                "tex_norm"   : round(normalise_tex(tex)*100, 1),
-                "brightness" : round(brt,  1),
-                "edge_den"   : round(edg,  2),
-                "color_std"  : round(cstd, 1),
-                "checks"     : {
-                    "cnn": cnn_ok, "sim": sim_ok, "tex": tex_ok,
-                    "bright": bright_ok, "edge": edge_ok, "cstd": cstd_ok,
-                },
-                "timestamp"  : round(time.time(), 3),
-            }
+            best = scores
 
-    # If no pad found, still return info about the largest object for display
-    if best is None:
-        if candidates:
-            bx,by,bw,bh = candidates[0]
-            crop = frame[max(0,by-10):min(fh,by+bh+10),
-                         max(0,bx-10):min(fw,bx+bw+10)]
-            if crop.size > 0:
-                conf, emb = run_cnn(model, crop)
-                feats = compute_features(crop)
-                sim   = compute_similarity(emb, db_emb)
-                tex   = feats["texture"]
-                return {
-                    "detected"   : False,
-                    "bx":bx, "by":by, "bw":bw, "bh":bh,
-                    "confidence" : round(conf, 3),
-                    "similarity" : round(sim,  3),
-                    "texture"    : round(tex,  1),
-                    "tex_norm"   : round(normalise_tex(tex)*100, 1),
-                    "brightness" : round(feats["brightness"], 1),
-                    "edge_den"   : round(feats["edge_den"],   2),
-                    "color_std"  : round(feats["color_std"],  1),
-                    "checks"     : {},
-                    "timestamp"  : round(time.time(), 3),
-                }
+    if best is not None:
+        return best
 
-        return {
-            "detected": False, "confidence":0.0, "similarity":0.0,
-            "texture":0.0, "tex_norm":0.0, "brightness":0.0,
-            "edge_den":0.0, "color_std":0.0, "checks":{},
-            "timestamp": round(time.time(), 3),
-        }
+    # No pad found: return the first candidate's scores for display, reusing
+    # the values from the loop instead of running the CNN on it again.
+    if first is not None:
+        return first
 
-    return best
+    return {
+        "detected": False, "confidence":0.0, "similarity":0.0,
+        "texture":0.0, "tex_norm":0.0, "brightness":0.0,
+        "edge_den":0.0, "color_std":0.0, "checks":{},
+        "timestamp": round(time.time(), 3),
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
