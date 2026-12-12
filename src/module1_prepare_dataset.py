@@ -88,7 +88,8 @@ def read_yolo_labels(label_path):
             if len(parts) < 5:
                 continue
             boxes.append({
-                "class_id": int(parts[0]),
+                # Some exporters write the class as "0.0".
+                "class_id": int(float(parts[0])),
                 "cx": float(parts[1]),
                 "cy": float(parts[2]),
                 "w":  float(parts[3]),
