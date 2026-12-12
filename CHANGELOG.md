@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12
+
+- `module1_prepare_dataset.py` seeds the random generator before drawing negative crops, so rebuilding the dataset gives the same files every time.
+- YOLO label files that write the class id as `0.0` are now read correctly.
+- `final_detection.py`, `ahp_system.py` and `ahp_system1.py` no longer run the CNN a second time on the first candidate when nothing is detected; the scores from the main loop are reused, including the per-filter checks.
+- Added tests for dataset preparation, frame analysis, similarity and texture scoring.
+
 ## 2026-12-10
 
 - Detection scripts now find `ahp_model.pth` and `ahp_embeddings.npy` in `data/` or next to the script, so the similarity filter is no longer silently disabled when running from the repo root.
