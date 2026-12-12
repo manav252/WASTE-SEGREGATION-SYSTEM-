@@ -313,6 +313,7 @@ def analyse_frame(frame, model, db_emb):
     objects  = find_objects(frame)
     best     = None
     best_conf = 0.0
+    first    = None   # scores of the first candidate, shown when nothing passes
 
     for (bx, by, bw, bh, aspect) in objects:
         pad  = 10
@@ -346,51 +347,38 @@ def analyse_frame(frame, model, db_emb):
             bright_ok
         )
 
+        scores = {
+            "detected"   : detected,
+            "bx": bx, "by": by, "bw": bw, "bh": bh,
+            "aspect"     : round(aspect,   2),
+            "confidence" : round(conf,      3),
+            "similarity" : round(sim,       3),
+            "texture_raw": round(raw_tex,   1),
+            "texture_pct": round(tex_norm * 100, 1),
+            "brightness" : round(brightness, 1),
+            "timestamp"  : round(time.time(), 3),
+        }
+        if first is None:
+            first = scores
+
         if detected and conf > best_conf:
             best_conf = conf
-            best = {
-                "detected"   : True,
-                "bx": bx, "by": by, "bw": bw, "bh": bh,
-                "aspect"     : round(aspect,   2),
-                "confidence" : round(conf,      3),
-                "similarity" : round(sim,       3),
-                "texture_raw": round(raw_tex,   1),
-                "texture_pct": round(tex_norm * 100, 1),
-                "brightness" : round(brightness, 1),
-                "timestamp"  : round(time.time(), 3),
-            }
+            best = scores
 
-    if best is None:
-        # Return last object's scores even if not detected (for display)
-        if objects:
-            bx, by, bw, bh, aspect = objects[0]
-            crop = frame[max(0,by-10):min(fh,by+bh+10),
-                         max(0,bx-10):min(fw,bx+bw+10)]
-            if crop.size > 0:
-                conf, emb = run_cnn(model, crop)
-                raw_tex   = compute_texture(crop)
-                sim       = compute_similarity(emb, db_emb)
-                brightness = compute_brightness(crop)
-                return {
-                    "detected"   : False,
-                    "bx": bx, "by": by, "bw": bw, "bh": bh,
-                    "aspect"     : round(aspect, 2),
-                    "confidence" : round(conf,   3),
-                    "similarity" : round(sim,    3),
-                    "texture_raw": round(raw_tex, 1),
-                    "texture_pct": round(normalise_texture(raw_tex)*100, 1),
-                    "brightness" : round(brightness, 1),
-                    "timestamp"  : round(time.time(), 3),
-                }
-        return {
-            "detected": False,
-            "confidence": 0.0, "similarity": 0.0,
-            "texture_raw": 0.0, "texture_pct": 0.0,
-            "brightness": 0.0, "aspect": 0.0,
-            "timestamp": round(time.time(), 3),
-        }
+    if best is not None:
+        return best
 
-    return best
+    # Nothing passed: show the first candidate's scores (for display) without
+    # running the CNN on it a second time.
+    if first is not None:
+        return first
+    return {
+        "detected": False,
+        "confidence": 0.0, "similarity": 0.0,
+        "texture_raw": 0.0, "texture_pct": 0.0,
+        "brightness": 0.0, "aspect": 0.0,
+        "timestamp": round(time.time(), 3),
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
