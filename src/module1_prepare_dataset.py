@@ -232,6 +232,10 @@ def prepare_dataset():
     print("  MODULE 1 — DATASET PREPARATION")
     print("=" * 60)
 
+    # Seed before cropping: the negative crops are drawn at random too, so
+    # seeding only before the split gave a different dataset on every run.
+    random.seed(RANDOM_SEED)
+
     # Clean old dataset if it exists
     if Path(DATASET_DIR).exists():
         print(f"\n  Removing old dataset at '{DATASET_DIR}' ...")
@@ -258,7 +262,6 @@ def prepare_dataset():
 
     # Step 4 — Save
     print("\n  [4/4] Saving crops ...")
-    random.seed(RANDOM_SEED)
     save_split(pad_crops,   "pad",    pad_counts)
     save_split(nopad_crops, "no_pad", nopad_counts)
 
