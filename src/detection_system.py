@@ -258,10 +258,46 @@ def find_objects(frame):
 #  ← USE THIS FUNCTION TO INTEGRATE WITH YOUR FLAP CODE
 # ─────────────────────────────────────────────────────────────────────────────
 
+def score_objects(frame, objects, model, db_embeddings, conf_t, sim_t, tex_t):
+    """CNN, texture, similarity and size checks for each candidate object.
+
+    Returns one dict per object (box, centre, scores and whether it passes every
+    check), so the decision and the drawing use the same single model pass.
+    """
+    fh, fw = frame.shape[:2]
+    scored = []
+    for (bx, by, bw, bh, cx, cy) in objects:
+        pad  = 12
+        y1   = max(0,  by - pad);  y2 = min(fh, by + bh + pad)
+        x1   = max(0,  bx - pad);  x2 = min(fw, bx + bw + pad)
+        crop = frame[y1:y2, x1:x2]
+        if crop.size == 0:
+            continue
+
+        confidence, embedding = run_cnn(model, crop)
+        texture    = compute_texture(crop)
+        similarity = compute_similarity(embedding, db_embeddings)
+        area_ratio = (bw * bh) / (fw * fh)
+        size_ok    = 0.02 <= area_ratio <= 0.80
+
+        # Final decision — ALL must pass
+        is_pad = (confidence >= conf_t and
+                  texture    >= tex_t   and
+                  similarity >= sim_t   and
+                  size_ok)
+        scored.append({
+            "bx": bx, "by": by, "bw": bw, "bh": bh, "cx": cx, "cy": cy,
+            "confidence": confidence, "texture": texture,
+            "similarity": similarity, "is_pad": is_pad,
+        })
+    return scored
+
+
 def get_detection(frame, model, db_embeddings,
                   conf_t=CONF_THRESHOLD,
                   sim_t=SIM_THRESHOLD,
-                  tex_t=TEX_THRESHOLD):
+                  tex_t=TEX_THRESHOLD,
+                  scored=None):
     """
     Analyse one camera frame and return the detection result.
 
@@ -293,47 +329,25 @@ def get_detection(frame, model, db_embeddings,
             "timestamp"  : 1712345678.1
         }
     """
-    fh, fw  = frame.shape[:2]
-    objects = find_objects(frame)
+    if scored is None:
+        scored = score_objects(frame, find_objects(frame), model, db_embeddings,
+                               conf_t, sim_t, tex_t)
 
     best_output     = None
     best_confidence = 0.0
 
-    for (bx, by, bw, bh, cx, cy) in objects:
-        # Crop object with padding
-        pad  = 12
-        y1   = max(0,  by - pad);  y2 = min(fh, by + bh + pad)
-        x1   = max(0,  bx - pad);  x2 = min(fw, bx + bw + pad)
-        crop = frame[y1:y2, x1:x2]
-        if crop.size == 0:
-            continue
-
-        # Run CNN
-        confidence, embedding = run_cnn(model, crop)
-
-        # Additional checks
-        texture    = compute_texture(crop)
-        similarity = compute_similarity(embedding, db_embeddings)
-        area_ratio = (bw * bh) / (fw * fh)
-        size_ok    = 0.02 <= area_ratio <= 0.80
-
-        # Final decision — ALL must pass
-        is_pad = (confidence >= conf_t and
-                  texture    >= tex_t   and
-                  similarity >= sim_t   and
-                  size_ok)
-
-        if is_pad and confidence > best_confidence:
-            best_confidence = confidence
+    for obj in scored:
+        if obj["is_pad"] and obj["confidence"] > best_confidence:
+            best_confidence = obj["confidence"]
             best_output = {
                 "output"     : 1,
-                "x"          : cx,
-                "y"          : cy,
-                "width"      : bw,
-                "height"     : bh,
-                "confidence" : round(confidence, 4),
-                "texture"    : round(texture,    4),
-                "similarity" : round(similarity, 4),
+                "x"          : obj["cx"],
+                "y"          : obj["cy"],
+                "width"      : obj["bw"],
+                "height"     : obj["bh"],
+                "confidence" : round(obj["confidence"], 4),
+                "texture"    : round(obj["texture"],    4),
+                "similarity" : round(obj["similarity"], 4),
                 "timestamp"  : round(time.time(), 3),
             }
 
@@ -356,31 +370,19 @@ def get_detection(frame, model, db_embeddings,
 #  DRAW RESULT ON FRAME
 # ─────────────────────────────────────────────────────────────────────────────
 
-def draw_result(frame, result, objects, model, db_embeddings,
-                conf_t, sim_t, tex_t):
+def draw_result(frame, result, scored, conf_t, sim_t, tex_t):
     """
     Draw bounding boxes, axis lines, and scores on the frame.
+    ``scored`` is the output of score_objects for this frame.
     Returns annotated frame for display.
     """
     display = frame.copy()
     fh, fw  = frame.shape[:2]
 
-    for (bx, by, bw, bh, cx, cy) in objects:
-        pad  = 12
-        y1   = max(0,  by - pad);  y2 = min(fh, by + bh + pad)
-        x1   = max(0,  bx - pad);  x2 = min(fw, bx + bw + pad)
-        crop = frame[y1:y2, x1:x2]
-        if crop.size == 0:
-            continue
-
-        confidence, embedding = run_cnn(model, crop)
-        texture               = compute_texture(crop)
-        similarity            = compute_similarity(embedding, db_embeddings)
-        area_ratio            = (bw * bh) / (fw * fh)
-        size_ok               = 0.02 <= area_ratio <= 0.80
-
-        is_pad = (confidence >= conf_t and texture >= tex_t and
-                  similarity >= sim_t  and size_ok)
+    for obj in scored:
+        bx, by, bw, bh, cx, cy = (obj[k] for k in ("bx", "by", "bw", "bh", "cx", "cy"))
+        confidence, texture, similarity = obj["confidence"], obj["texture"], obj["similarity"]
+        is_pad = obj["is_pad"]
 
         colour    = (0, 230, 0)  if is_pad else (20, 20, 210)
         thickness = 3            if is_pad else 2
@@ -480,11 +482,11 @@ def main():
             fps_timer = time.time()
             fps_counter = 0
 
-        # Get objects in frame
-        objects = find_objects(frame)
-
-        # Run detection
-        result = get_detection(frame, model, db_embeddings, conf_t, sim_t, tex_t)
+        # Score each object once; the decision and the drawing share it
+        scored = score_objects(frame, find_objects(frame), model, db_embeddings,
+                               conf_t, sim_t, tex_t)
+        result = get_detection(frame, model, db_embeddings, conf_t, sim_t, tex_t,
+                               scored=scored)
 
         # Print to terminal every OUTPUT_EVERY seconds
         now = time.time()
@@ -509,8 +511,7 @@ def main():
                       f"                     ← no pad")
 
         # Draw on frame
-        display = draw_result(frame, result, objects, model,
-                              db_embeddings, conf_t, sim_t, tex_t)
+        display = draw_result(frame, result, scored, conf_t, sim_t, tex_t)
 
         # FPS on screen
         cv2.putText(display, f"FPS: {fps:.1f}",
