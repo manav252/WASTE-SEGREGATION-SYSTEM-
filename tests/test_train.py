@@ -32,3 +32,13 @@ def test_embeddings_use_only_pad_images_without_augmentation(tmp_path, monkeypat
     # Every row comes from a light pad image; no dark background crop is included.
     assert (first > 1.0).all()
     np.testing.assert_allclose(np.load(tmp_path / "emb.npy"), first)
+
+
+def test_unreadable_images_are_skipped_not_replaced_with_grey(tmp_path):
+    _make_split(tmp_path / "train")
+    (tmp_path / "train" / "pad" / "broken.jpg").write_bytes(b"not a jpeg")
+
+    ds = train.AHPDataset(tmp_path / "train", train.EVAL_TRANSFORM)
+
+    assert len(ds) == 6
+    assert all("broken" not in path for path, _ in ds.samples)

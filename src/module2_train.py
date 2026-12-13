@@ -108,8 +108,21 @@ class AHPDataset(Dataset):
             class_dir = root / class_name
             if not class_dir.exists():
                 continue
-            for img_path in class_dir.glob("*.jpg"):
+            for img_path in sorted(class_dir.glob("*.jpg")):
                 self.samples.append((str(img_path), label))
+
+        # Drop files that cannot be decoded here, instead of feeding a blank
+        # grey image labelled as pad / no_pad into training.
+        readable = []
+        for path, label in self.samples:
+            try:
+                with Image.open(path) as img:
+                    img.verify()
+            except Exception:
+                print(f"  Skipping unreadable image: {path}")
+                continue
+            readable.append((path, label))
+        self.samples = readable
 
         if not self.samples:
             raise FileNotFoundError(f"No images found in '{root_dir}'")
@@ -119,10 +132,7 @@ class AHPDataset(Dataset):
 
     def __getitem__(self, idx):
         img_path, label = self.samples[idx]
-        try:
-            img = Image.open(img_path).convert("RGB")
-        except Exception:
-            img = Image.new("RGB", (IMG_SIZE, IMG_SIZE), (128, 128, 128))
+        img = Image.open(img_path).convert("RGB")
         if self.transform:
             img = self.transform(img)
         return img, label
