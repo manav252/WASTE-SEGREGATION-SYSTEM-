@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-13
+
+- `detection_system.py` scores each object once per frame; the CNN used to run twice per object (once to decide, once to draw).
+- `module2_train.py` skips images it cannot decode instead of training on a grey placeholder with the class label.
+
 ## 2026-12-12
 
 - The similarity filter's reference embeddings are now built from the training pad images only, without random augmentation. Before, they included the no_pad background crops and randomly cropped and flipped images. `data/ahp_embeddings.npy` was built the old way: retrain or rerun the embedding step to regenerate it.
