@@ -3,6 +3,7 @@
 ## 2026-12-14
 
 - Dataset preparation (`module1_prepare_dataset.py`, `ahp_system.py`, `ahp_system1.py`) now splits photos, not crops, into train/val/test. The pads and background crop of one photo used to land in different splits, so test accuracy partly measured recognising scenes seen in training. Rebuild `ahp_dataset/` and retrain to get honest test numbers.
+- `ahp_system.py` and `ahp_system1.py` seed the random generator before drawing background crops, so preparing the dataset twice gives the same files (as `module1_prepare_dataset.py` already did).
 
 ## 2026-12-13
 

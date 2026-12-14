@@ -52,3 +52,26 @@ def test_prepare_dataset_splits_by_photo(name, tmp_path, monkeypatch):
         splits_of_photo.setdefault(level, set()).add(path.parts[-3])
     assert len(splits_of_photo) == 10
     assert all(len(s) == 1 for s in splits_of_photo.values())
+
+
+@pytest.mark.parametrize("name", ["src.ahp_system", "src.ahp_system1"])
+def test_prepare_dataset_is_reproducible(name, tmp_path, monkeypatch):
+    import cv2
+
+    ahp = importlib.import_module(name)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ahp.ZIP_FILE).write_bytes(b"")
+    (tmp_path / "ahp_raw" / "images").mkdir(parents=True)
+    (tmp_path / "ahp_raw" / "labels").mkdir()
+    rng = np.random.default_rng(0)
+    for i in range(6):
+        cv2.imwrite(str(tmp_path / "ahp_raw" / "images" / f"{i}.png"), rng.integers(0, 255, (120, 160, 3), dtype=np.uint8))
+        (tmp_path / "ahp_raw" / "labels" / f"{i}.txt").write_text("0 0.2 0.2 0.2 0.2\n")
+
+    outputs = []
+    for run in range(2):
+        out = tmp_path / f"ds{run}"
+        monkeypatch.setattr(ahp, "DATASET_DIR", str(out))
+        ahp.prepare_dataset()
+        outputs.append({p.relative_to(out): p.read_bytes() for p in sorted(out.rglob("*.jpg"))})
+    assert outputs[0] and outputs[0] == outputs[1]

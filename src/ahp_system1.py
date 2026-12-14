@@ -162,6 +162,9 @@ def prepare_dataset():
         with zipfile.ZipFile(ZIP_FILE) as z:
             z.extractall(str(raw))
 
+    # Seed before drawing background crops too, so a rebuild gives the same files.
+    random.seed(42)
+
     img_dir = raw / "images"
     lbl_dir = raw / "labels"
     all_imgs = sorted(list(img_dir.glob("*.jpg")) +
@@ -215,7 +218,6 @@ def prepare_dataset():
 
     # Split the photos, not the crops: all crops of one photo stay in one
     # split, so the test set never shows a scene the model trained on.
-    random.seed(42)
     order = list(range(len(per_image)))
     random.shuffle(order)
     ntr = int(len(order) * TRAIN_RATIO)
