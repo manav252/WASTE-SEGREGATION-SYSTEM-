@@ -55,3 +55,19 @@ def test_negative_crops_never_overlap_labelled_boxes():
         assert crop is not None
         assert crop.shape == (prep.IMG_SIZE, prep.IMG_SIZE, 3)
         assert crop.max() == 0  # only the unlabelled (black) half was used
+
+
+def test_split_by_image_keeps_every_crop_of_a_photo_together():
+    prep.random.seed(0)
+    per_image = [{"pad": [f"p{i}a", f"p{i}b"], "no_pad": [f"n{i}"]} for i in range(20)]
+    splits = prep.split_by_image(per_image)
+
+    owner = {}
+    for split, classes in splits.items():
+        for crops in classes.values():
+            for crop in crops:
+                photo = crop[1:-1] if crop.startswith("p") else crop[1:]
+                owner.setdefault(photo, set()).add(split)
+    assert len(owner) == 20
+    assert all(len(s) == 1 for s in owner.values())
+    assert [len(splits[s]["no_pad"]) for s in ("train", "val", "test")] == [14, 3, 3]

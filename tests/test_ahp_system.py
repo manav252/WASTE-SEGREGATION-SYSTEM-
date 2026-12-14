@@ -28,3 +28,27 @@ def test_no_detection_reports_first_candidate_without_rerunning_cnn(ahp):
     assert info["detected"] is False
     assert (info["bx"], info["confidence"]) == (10, 0.1)
     assert info["checks"]["cnn"] is False
+
+
+@pytest.mark.parametrize("name", ["src.ahp_system", "src.ahp_system1"])
+def test_prepare_dataset_splits_by_photo(name, tmp_path, monkeypatch):
+    import cv2
+
+    ahp = importlib.import_module(name)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ahp, "DATASET_DIR", str(tmp_path / "ds"))
+    (tmp_path / ahp.ZIP_FILE).write_bytes(b"")  # already extracted below
+    (tmp_path / "ahp_raw" / "images").mkdir(parents=True)
+    (tmp_path / "ahp_raw" / "labels").mkdir()
+    for i in range(10):  # each photo has its own grey level, so crops can be traced back
+        cv2.imwrite(str(tmp_path / "ahp_raw" / "images" / f"{i}.png"), np.full((100, 100, 3), 20 * i + 10, np.uint8))
+        (tmp_path / "ahp_raw" / "labels" / f"{i}.txt").write_text("0 0.25 0.25 0.3 0.3\n0 0.75 0.75 0.3 0.3\n")
+
+    ahp.prepare_dataset()
+
+    splits_of_photo = {}
+    for path in (tmp_path / "ds").rglob("*.jpg"):
+        level = round((int(cv2.imread(str(path)).mean()) - 10) / 20)
+        splits_of_photo.setdefault(level, set()).add(path.parts[-3])
+    assert len(splits_of_photo) == 10
+    assert all(len(s) == 1 for s in splits_of_photo.values())

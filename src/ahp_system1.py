@@ -167,8 +167,7 @@ def prepare_dataset():
     all_imgs = sorted(list(img_dir.glob("*.jpg")) +
                       list(img_dir.glob("*.png")))
 
-    pad_crops   = []
-    nopad_crops = []
+    per_image = []   # {"pad": [...], "no_pad": [...]} for each photo
 
     for img_path in all_imgs:
         img = cv2.imread(str(img_path))
@@ -178,6 +177,7 @@ def prepare_dataset():
 
         lbl_path = lbl_dir / (img_path.stem + ".txt")
         boxes_px = []
+        pad_crops, nopad_crops = [], []
 
         if lbl_path.exists():
             for line in lbl_path.read_text().splitlines():
@@ -208,27 +208,27 @@ def prepare_dataset():
                 if crop.size > 0:
                     nopad_crops.append(cv2.resize(crop, (224,224)))
                 break
+        per_image.append({"pad": pad_crops, "no_pad": nopad_crops})
 
-    print(f"  Pad crops   : {len(pad_crops)}")
-    print(f"  No-pad crops: {len(nopad_crops)}")
+    print(f"  Pad crops   : {sum(len(i['pad']) for i in per_image)}")
+    print(f"  No-pad crops: {sum(len(i['no_pad']) for i in per_image)}")
 
+    # Split the photos, not the crops: all crops of one photo stay in one
+    # split, so the test set never shows a scene the model trained on.
     random.seed(42)
-
-    def save_split(crops, cls_name):
-        random.shuffle(crops)
-        n = len(crops)
-        ntr = int(n * TRAIN_RATIO)
-        nva = int(n * VAL_RATIO)
-        for split, items in [("train", crops[:ntr]),
-                              ("val",   crops[ntr:ntr+nva]),
-                              ("test",  crops[ntr+nva:])]:
+    order = list(range(len(per_image)))
+    random.shuffle(order)
+    ntr = int(len(order) * TRAIN_RATIO)
+    nva = int(len(order) * VAL_RATIO)
+    for split, idx in [("train", order[:ntr]),
+                       ("val",   order[ntr:ntr+nva]),
+                       ("test",  order[ntr+nva:])]:
+        for cls_name in ("pad", "no_pad"):
             d = Path(DATASET_DIR) / split / cls_name
             d.mkdir(parents=True, exist_ok=True)
+            items = [c for i in idx for c in per_image[i][cls_name]]
             for i, c in enumerate(items):
                 cv2.imwrite(str(d / f"{cls_name}_{split}_{i:04d}.jpg"), c)
-
-    save_split(pad_crops,   "pad")
-    save_split(nopad_crops, "no_pad")
     print("  Dataset ready.\n")
 
 

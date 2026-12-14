@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14
+
+- Dataset preparation (`module1_prepare_dataset.py`, `ahp_system.py`, `ahp_system1.py`) now splits photos, not crops, into train/val/test. The pads and background crop of one photo used to land in different splits, so test accuracy partly measured recognising scenes seen in training. Rebuild `ahp_dataset/` and retrain to get honest test numbers.
+
 ## 2026-12-13
 
 - `detection_system.py` scores each object once per frame; the CNN used to run twice per object (once to decide, once to draw).

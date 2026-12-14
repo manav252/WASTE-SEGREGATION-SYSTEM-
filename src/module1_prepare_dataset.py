@@ -4,7 +4,7 @@ MODULE 1 — DATASET PREPARATION
 ================================================================================
 Purpose : Extracts the labeled dataset from the zip file, reads YOLO bounding
           box annotations, crops each labeled object from every image, and
-          splits the result into train / val / test folders.
+          splits the images (with all their crops) into train / val / test.
 
 Why crop : The YOLO labels tell us exactly where each sanitary pad is inside
            each image. By cropping those regions, we train the CNN on tight
@@ -155,7 +155,8 @@ def build_crops():
       1. Read all YOLO bounding boxes (sanitary pad positions).
       2. Crop each box → positive sample (label = pad).
       3. Crop a random background region → negative sample (label = no_pad).
-    Returns two lists: pad_crops, nopad_crops  — each item is a numpy array.
+    Returns one {"pad": [...], "no_pad": [...]} entry per image, so the crops
+    of one photo can be kept in the same split.
     """
     img_dir = Path(EXTRACT_DIR) / "images"
     lbl_dir = Path(EXTRACT_DIR) / "labels"
@@ -168,8 +169,7 @@ def build_crops():
         print(f"\n  ERROR: No images found in '{img_dir}'")
         sys.exit(1)
 
-    pad_crops   = []   # positive class
-    nopad_crops = []   # negative class
+    per_image = []
 
     print(f"\n  Processing {len(all_images)} images ...")
 
@@ -184,6 +184,7 @@ def build_crops():
         boxes    = read_yolo_labels(str(lbl_path))
 
         boxes_px = []   # pixel coords for overlap check
+        pad_crops = []
 
         for box in boxes:
             x1, y1, x2, y2 = yolo_to_pixels(box, w, h)
@@ -196,35 +197,41 @@ def build_crops():
 
         # Generate one negative crop per image (keeps dataset balanced)
         neg = generate_negative_crop(img, boxes_px)
-        if neg is not None:
-            nopad_crops.append(neg)
+        per_image.append({"pad": pad_crops, "no_pad": [neg] if neg is not None else []})
 
-    print(f"  Positive (pad) crops    : {len(pad_crops)}")
-    print(f"  Negative (no-pad) crops : {len(nopad_crops)}")
-    return pad_crops, nopad_crops
+    print(f"  Positive (pad) crops    : {sum(len(i['pad']) for i in per_image)}")
+    print(f"  Negative (no-pad) crops : {sum(len(i['no_pad']) for i in per_image)}")
+    return per_image
 
 
-def save_split(crops, class_name, split_counts):
-    """Save a list of crops into the correct train/val/test subfolders."""
-    random.shuffle(crops)
-    n   = len(crops)
-    ntr = split_counts["train"]
-    nva = split_counts["val"]
+def split_by_image(per_image, train_ratio=TRAIN_RATIO, val_ratio=VAL_RATIO):
+    """Shuffle the images and split them, not the crops, into train/val/test.
 
-    splits = {
-        "train": crops[:ntr],
-        "val"  : crops[ntr:ntr + nva],
-        "test" : crops[ntr + nva:],
+    Every crop of a photo (all its pads and its background crop) goes to the
+    same split. Splitting crops one by one put pads and background from one
+    scene in both train and test, so the test score rewarded remembering the
+    scene. Returns {split: {class: [crops]}}.
+    """
+    order = list(range(len(per_image)))
+    random.shuffle(order)
+    ntr = int(len(order) * train_ratio)
+    nva = int(len(order) * val_ratio)
+    groups = {"train": order[:ntr], "val": order[ntr:ntr + nva], "test": order[ntr + nva:]}
+    return {
+        split: {cls: [crop for i in idx for crop in per_image[i][cls]] for cls in ("pad", "no_pad")}
+        for split, idx in groups.items()
     }
 
-    for split_name, items in splits.items():
-        out_dir = Path(DATASET_DIR) / split_name / class_name
-        out_dir.mkdir(parents=True, exist_ok=True)
-        for idx, crop in enumerate(items):
-            fname = out_dir / f"{class_name}_{split_name}_{idx:04d}.jpg"
-            cv2.imwrite(str(fname), crop)
 
-    return {k: len(v) for k, v in splits.items()}
+def save_splits(splits, dataset_dir=None):
+    """Write {split: {class: [crops]}} as dataset_dir/split/class/*.jpg."""
+    root = Path(dataset_dir or DATASET_DIR)
+    for split_name, classes in splits.items():
+        for class_name, items in classes.items():
+            out_dir = root / split_name / class_name
+            out_dir.mkdir(parents=True, exist_ok=True)
+            for idx, crop in enumerate(items):
+                cv2.imwrite(str(out_dir / f"{class_name}_{split_name}_{idx:04d}.jpg"), crop)
 
 
 def prepare_dataset():
@@ -248,23 +255,15 @@ def prepare_dataset():
 
     # Step 2 — Build crops from YOLO annotations
     print("\n  [2/4] Cropping annotated regions ...")
-    pad_crops, nopad_crops = build_crops()
+    per_image = build_crops()
 
-    # Step 3 — Calculate split sizes
-    print("\n  [3/4] Splitting into train / val / test ...")
-
-    def get_split_counts(n):
-        ntr = int(n * TRAIN_RATIO)
-        nva = int(n * VAL_RATIO)
-        return {"train": ntr, "val": nva, "test": n - ntr - nva}
-
-    pad_counts   = get_split_counts(len(pad_crops))
-    nopad_counts = get_split_counts(len(nopad_crops))
+    # Step 3 — Split by source image
+    print("\n  [3/4] Splitting images into train / val / test ...")
+    splits = split_by_image(per_image)
 
     # Step 4 — Save
     print("\n  [4/4] Saving crops ...")
-    save_split(pad_crops,   "pad",    pad_counts)
-    save_split(nopad_crops, "no_pad", nopad_counts)
+    save_splits(splits)
 
     # Summary
     print("\n" + "─" * 60)
