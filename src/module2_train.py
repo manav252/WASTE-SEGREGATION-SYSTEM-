@@ -249,6 +249,16 @@ def build_training_embeddings(model, dataset_dir):
     return embeddings
 
 
+def make_train_loader(dataset, batch_size=BATCH_SIZE):
+    """Shuffled training batches. The embedding head ends in BatchNorm1d, which cannot
+    train on a single sample, so a last batch of one image is dropped (it is seen in
+    other epochs, because the order is reshuffled each time)."""
+    if len(dataset) < 2:
+        raise ValueError(f"need at least 2 training images, found {len(dataset)}")
+    return DataLoader(dataset, batch_size, shuffle=True, num_workers=0, pin_memory=True,
+                      drop_last=len(dataset) % batch_size == 1)
+
+
 # ── MAIN TRAINING LOOP ────────────────────────────────────────────────────────
 
 def train():
@@ -274,7 +284,7 @@ def train():
     print(f"  Val  : {len(val_ds)} images")
     print(f"  Test : {len(test_ds)} images\n")
 
-    train_dl = DataLoader(train_ds, BATCH_SIZE, shuffle=True,  num_workers=0, pin_memory=True)
+    train_dl = make_train_loader(train_ds)
     val_dl   = DataLoader(val_ds,   BATCH_SIZE, shuffle=False, num_workers=0)
     test_dl  = DataLoader(test_ds,  BATCH_SIZE, shuffle=False, num_workers=0)
 

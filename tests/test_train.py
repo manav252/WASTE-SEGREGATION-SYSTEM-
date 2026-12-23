@@ -42,3 +42,31 @@ def test_unreadable_images_are_skipped_not_replaced_with_grey(tmp_path):
 
     assert len(ds) == 6
     assert all("broken" not in path for path, _ in ds.samples)
+
+
+class _Items(torch.utils.data.Dataset):
+    def __init__(self, n):
+        self.n = n
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, i):
+        return torch.randn(4), i % 2
+
+
+def test_training_batches_never_hold_a_single_image():
+    head = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.BatchNorm1d(4)).train()
+    for n in (2, 16, 17, 33, 40):
+        sizes = [len(x) for x, _ in train.make_train_loader(_Items(n), batch_size=16)]
+        assert 1 not in sizes, n
+        assert sum(sizes) >= n - 1
+        for x, _ in train.make_train_loader(_Items(n), batch_size=16):
+            head(x)  # BatchNorm1d raises on a batch of one in training mode
+
+
+def test_training_needs_two_images():
+    import pytest
+
+    with pytest.raises(ValueError, match="at least 2"):
+        train.make_train_loader(_Items(1))

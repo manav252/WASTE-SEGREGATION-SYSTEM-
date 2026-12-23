@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23
+
+- Training no longer crashes when the training split has one image more than a multiple of the batch size (16). The last batch then held one image and the embedding head's BatchNorm1d raised `Expected more than 1 value per channel`; that batch is now dropped for the epoch. Fixed in `module2_train.py`, `ahp_system.py` and `ahp_system1.py`.
+
 ## 2026-12-14
 
 - Dataset preparation (`module1_prepare_dataset.py`, `ahp_system.py`, `ahp_system1.py`) now splits photos, not crops, into train/val/test. The pads and background crop of one photo used to land in different splits, so test accuracy partly measured recognising scenes seen in training. Rebuild `ahp_dataset/` and retrain to get honest test numbers.

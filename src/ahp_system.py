@@ -303,7 +303,9 @@ def train_model():
     print(f"  Train: {len(tr_ds)}  (pad={pad_n}, no_pad={nopad_n})")
     print(f"  Val  : {len(va_ds)}   Test: {len(te_ds)}\n")
 
-    tr_dl = DataLoader(tr_ds, BATCH_SIZE, shuffle=True,  num_workers=0, pin_memory=True)
+    # BatchNorm1d in the embedding head cannot train on a last batch of one image.
+    tr_dl = DataLoader(tr_ds, BATCH_SIZE, shuffle=True,  num_workers=0, pin_memory=True,
+                       drop_last=len(tr_ds) % BATCH_SIZE == 1)
     va_dl = DataLoader(va_ds, BATCH_SIZE, shuffle=False, num_workers=0)
     te_dl = DataLoader(te_ds, BATCH_SIZE, shuffle=False, num_workers=0)
 
